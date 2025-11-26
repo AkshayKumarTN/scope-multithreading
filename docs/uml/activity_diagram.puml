@@ -1,0 +1,90 @@
+@startuml
+skinparam backgroundColor #f8f9fa
+skinparam activity {
+    BackgroundColor #ffffff
+    BorderColor #2c3e50
+    DiamondBackgroundColor #e8f4f8
+    DiamondBorderColor #3498db
+}
+
+|Main Thread|
+start
+:Parse command arguments;
+note right
+  scope start, 
+  sampleTime=1ms,
+  wait=5s, stop
+end note
+
+:Create shared mutexes
+(cout_mx, data_mx);
+
+:Initialize FTDI device;
+
+if (FTDI opened?) then (yes)
+  fork
+    |Timer Thread|
+    :Create Timer(5s, cout_mx);
+    :Start timer thread;
+    :Calculate deadline;
+    
+    repeat
+      :Get current time;
+      :Calculate remaining seconds;
+      :Lock cout_mx;
+      :Print "[timer] X s left";
+      :Unlock cout_mx;
+      :Sleep 1 second;
+    repeat while (time < deadline?) is (yes)
+    
+    :Lock cout_mx;
+    :Print "[timer] done";
+    :Unlock cout_mx;
+    :Set done flag;
+    
+  fork again
+    |Main Thread|
+    :Create DataCollector;
+    :Set next_sample = now + 1ms;
+    
+    repeat
+      :Read FTDI sample;
+      
+      if (data available?) then (yes)
+        :Store in buffer;
+        :Increment sample count;
+        
+        if (time for display?) then (yes)
+          :Lock cout_mx;
+          :Print scrolling data
+          [scope] Sample #X: 0xYY;
+          :Unlock cout_mx;
+        endif
+      endif
+      
+      :Calculate next sample time;
+      :Busy-wait or sleep until
+      next_sample time;
+      
+    repeat while (now < deadline?) is (yes)
+    
+  end fork
+  
+  |Main Thread|
+  :Join timer thread;
+  :Lock cout_mx;
+  :Print final results:
+  - Total samples
+  - Collection duration
+  - Data summary;
+  :Unlock cout_mx;
+  :Close FTDI device;
+  
+else (no)
+  :Print error message;
+endif
+
+:Cleanup and exit;
+stop
+
+@enduml

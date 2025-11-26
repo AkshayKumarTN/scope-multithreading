@@ -1,0 +1,90 @@
+@startuml
+skinparam classAttributeIconSize 0
+skinparam backgroundColor #f8f9fa
+skinparam class {
+    BackgroundColor #ffffff
+    BorderColor #2c3e50
+    ArrowColor #3498db
+}
+
+class ScopeTimer {
+  - duration_: chrono::seconds
+  - out_mx_: mutex&
+  - th_: thread
+  - stop_: atomic<bool>
+  - done_: atomic<bool>
+  - deadline_: time_point
+  + Timer(duration, out_mx)
+  + ~Timer()
+  + start(): void
+  + stop(): void
+  + join(): void
+  + deadline(): time_point
+  + done(): bool
+  - run_(): void
+}
+
+class ScopeDataCollector {
+  - sample_time_: chrono::milliseconds
+  - out_mx_: mutex&
+  - data_mx_: mutex&
+  - ftdi_handle_: FT_HANDLE
+  - collected_data_: vector<uint8_t>
+  - sample_count_: uint64_t
+  + DataCollector(sample_time, out_mx, data_mx)
+  + ~DataCollector()
+  + initialize_ftdi(): bool
+  + run_until(deadline): Result
+  + get_data(): vector<uint8_t>
+  - read_sample(): bool
+  - print_progress(): void
+}
+
+class ScopeMain {
+  + main(): int
+  - parse_command(args): Config
+  - display_results(): void
+}
+
+class FTDIWrapper {
+  - handle_: FT_HANDLE
+  + open(): bool
+  + close(): void
+  + read(buffer, size): DWORD
+  + is_open(): bool
+  + get_status(): string
+}
+
+class Config {
+  + sample_time: milliseconds
+  + wait_time: seconds
+  + command: string
+}
+
+ScopeMain ..> ScopeTimer : uses
+ScopeMain ..> ScopeDataCollector : uses
+ScopeMain ..> Config : uses
+ScopeDataCollector ..> FTDIWrapper : uses
+ScopeTimer --> "1" thread : contains
+ScopeDataCollector --> "1" thread : runs in main
+
+note right of ScopeTimer
+  Countdown timer thread
+  Prints remaining time
+  every second until deadline
+end note
+
+note right of ScopeDataCollector
+  Main thread collector
+  Reads FTDI at sample_time
+  intervals and displays data
+  in scrolling terminal window
+end note
+
+note bottom of ScopeMain
+  Command: scope start, 
+  sampleTime=1ms, 
+  wait=5s, stop
+end note
+
+@enduml

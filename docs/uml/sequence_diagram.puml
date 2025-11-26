@@ -1,0 +1,70 @@
+@startuml
+skinparam backgroundColor #f8f9fa
+skinparam sequence {
+    ArrowColor #3498db
+    ActorBorderColor #2c3e50
+    LifeLineBorderColor #3498db
+    ParticipantBackgroundColor #ffffff
+    ParticipantBorderColor #2c3e50
+}
+
+actor User
+participant "Main Thread" as Main
+participant "Timer Thread" as Timer
+participant "FTDI Device" as FTDI
+participant "Terminal" as Term
+database "Data Buffer" as Buffer
+
+User -> Main: scope start, sampleTime=1ms, wait=5s, stop
+activate Main
+
+Main -> FTDI: Initialize & Open
+activate FTDI
+FTDI --> Main: FT_HANDLE
+
+Main -> Timer: Create & Start (5s, cout_mx)
+activate Timer
+
+Main -> Main: Calculate deadline
+(now + 5s)
+
+par Timer Thread
+    loop Every 1 second until deadline
+        Timer -> Timer: Calculate remaining
+        Timer -> Term: [timer] X s left
+        Timer -> Timer: Sleep 1s
+    end
+    Timer -> Term: [timer] done
+    Timer -> Timer: Set done flag
+end
+
+par Main Thread
+    loop Every 1ms until deadline
+        Main -> FTDI: Read sample
+        FTDI --> Main: Data byte(s)
+        Main -> Buffer: Store sample
+        Main -> Main: Increment count
+        
+        alt Display interval reached
+            Main -> Term: [scope] Sample #X: 0xYY
+(scrolling)
+        end
+        
+        Main -> Main: Wait until next_sample
+    end
+end
+
+Main -> Timer: Join()
+deactivate Timer
+
+Main -> FTDI: Close()
+deactivate FTDI
+
+Main -> Term: Print final results:
+- Total samples
+- Duration
+- Summary
+Main -> User: Exit(0)
+deactivate Main
+
+@enduml

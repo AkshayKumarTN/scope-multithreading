@@ -1,0 +1,54 @@
+@startuml
+skinparam backgroundColor #f8f9fa
+
+node "Development Machine" {
+  component "scopeMain.cpp" as main
+  component "scopeTimer.cpp/.h" as timer
+  component "scopeDataCollector.cpp/.h" as collector
+  component "ftdiWrapper.cpp/.h" as ftdi
+  
+  main ..> timer : includes
+  main ..> collector : includes
+  collector ..> ftdi : includes
+}
+
+node "Build System" {
+  artifact "Makefile" as make
+  artifact "scopeScope.exe
+(Windows)" as exe_win
+  artifact "scopeScope
+(macOS/Linux)" as exe_unix
+  
+  make ..> exe_win : produces
+  make ..> exe_unix : produces
+}
+
+node "Target Platform" {
+  component "C++17 Runtime" as runtime
+  component "pthread library" as pthread
+  
+  exe_win ..> runtime : requires
+  exe_win ..> pthread : requires
+  exe_unix ..> runtime : requires
+  exe_unix ..> pthread : requires
+}
+
+node "Hardware" {
+  component "FTDI USB Device" as usb
+  database "FTDI Driver
+(ftd2xx.dll/.so)" as driver
+  
+  exe_win --> driver : links
+  exe_unix --> driver : links
+  driver --> usb : communicates
+}
+
+note right of exe_win
+  Multi-threaded executable:
+  - Timer thread (countdown)
+  - Main thread (data collection)
+  - Shared mutex for console output
+  - Sample every 1ms for 5s
+end note
+
+@enduml
